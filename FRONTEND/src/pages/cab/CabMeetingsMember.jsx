@@ -11,6 +11,12 @@ import ConfirmModal from '../../components/common/ConfirmModal';
 import Toast from '../../components/common/Toast';
 import '../changemanager/CabMeetings.css';
 
+import CabMeetingList from './components/CabMeetingList';
+import CabVotingTable from './components/CabVotingTable';
+import CabParticipantList from './components/CabParticipantList';
+import CabEvaluationModal from './components/CabEvaluationModal';
+import CabRecommendationsModal from './components/CabRecommendationsModal';
+
 const CabMeetingsMember = () => {
   const { user: currentUser } = useAuth();
   const navigate = useNavigate();
@@ -338,27 +344,14 @@ const CabMeetingsMember = () => {
       </div>
 
       <div className="cm-layout">
-        <div className="cm-sidebar">
-          <div className="cm-sidebar-title">Sessions Planifiées<span className="cm-sidebar-badge">{sortedMeetings.length}</span></div>
-          <div className="cm-sidebar-search">
-            <FiSearch className="cm-search-icon" />
-            <input type="text" placeholder="Rechercher..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
-          </div>
-          <div className="cm-scroll-list">
-            {loading ? <div className="cm-loading">Chargement...</div> : sortedMeetings.map(meeting => (
-              <div key={meeting.id_reunion} className={`cm-meeting-item ${selectedMeeting?.id_reunion === meeting.id_reunion ? 'selected' : ''}`} onClick={() => handleSelectMeeting(meeting)}>
-                <div className="cm-date-badge">
-                  <span className="cm-day">{new Date(meeting.date_reunion).getDate()}</span>
-                  <span className="cm-month">{new Date(meeting.date_reunion).toLocaleDateString('fr-FR', { month: 'short' })}</span>
-                </div>
-                <div className="cm-meeting-info">
-                  <div className="cm-meeting-title">{meeting.ordre_jour || 'Session CAB'}</div>
-                  <div className="cm-meeting-meta">{meeting.cab_nom}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <CabMeetingList 
+          meetings={sortedMeetings}
+          selectedMeetingId={selectedMeeting?.id_reunion}
+          searchTerm={searchTerm}
+          setSearchTerm={setSearchTerm}
+          onSelectMeeting={handleSelectMeeting}
+          loading={loading}
+        />
 
         <div className="cm-workspace">
           {selectedMeeting ? (
@@ -381,78 +374,17 @@ const CabMeetingsMember = () => {
 
               <div className="cm-content">
                 {activeTab === 'rfcs_votes' && (
-                  <div className="cm-votes-view">
-                    {rfcs.map(rfc => {
-                      const rfcVotes = votes.filter(v => v.id_rfc === rfc.id_rfc);
-                      const myVote = rfcVotes.find(v => (v.utilisateur?.id_user || v.id_user) === currentUser.id_user);
-                      const isClosed = decisions.some(d => d.id_rfc === rfc.id_rfc);
-                      const rfcDecision = decisions.find(d => d.id_rfc === rfc.id_rfc);
-                      
-                      // Highlight the President in the votes detail if it existed here
-                      // But the user asked for "cadre de president" in yellow. 
-                      // Let's add a small section below each card showing the President's status if they voted.
-                      const president = selectedMeeting.cab_membres?.find(m => m.role === 'PRESIDENT');
-                      const presidentVote = rfcVotes.find(v => (v.utilisateur?.id_user || v.id_user) === (president?.id_user || president?.utilisateur?.id_user));
-
-                      return (
-                        <div key={rfc.id_rfc} className={`cm-rfc-vote-card ${isClosed ? 'closed' : ''}`} onClick={() => handleEvaluationClick(rfc)} style={{ cursor: 'pointer', position: 'relative' }}>
-                          
-                          <div className="cm-rvc-header">
-                            <div className="cm-rvc-title-box">
-                              <span className="cm-rfc-code">#{rfc.code_rfc}</span>
-                              <h4>{rfc.titre_rfc}</h4>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                              {rfcDecision && <div className={`cm-decision-badge ${rfcDecision.decision.toLowerCase()}`}>{rfcDecision.decision}</div>}
-                              {myVote && (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                  <div className={`cm-v-tag ${myVote.valeur_vote.toLowerCase()}`}>{myVote.valeur_vote}</div>
-                                  <button 
-                                    onClick={(e) => { e.stopPropagation(); handleOpenRecommendations(rfc); }}
-                                    className="cm-rec-icon-btn"
-                                    style={{ 
-                                      background: '#f1f5f9', border: '1px solid #e2e8f0', color: '#6366f1', 
-                                      width: '28px', height: '28px', borderRadius: '6px', 
-                                      display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' 
-                                    }}
-                                    title="Voir mes recommandations"
-                                  >
-                                    <FiFileText size={14} />
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                            <div className="cm-rvc-stats-bar">
-                              <div className="cm-rvc-stat-item app"><span>{rfcVotes.filter(v => v.valeur_vote === 'APPROUVER').length}</span> Pour</div>
-                              <div className="cm-rvc-stat-item rej"><span>{rfcVotes.filter(v => v.valeur_vote === 'REJETER').length}</span> Contre</div>
-                            </div>
-                            {!isClosed && !myVote && <div style={{ color: '#6366f1', fontSize: '0.85rem', fontWeight: 600, marginTop: '1rem', textAlign: 'right' }}><FiEdit3 /> Évaluer et voter</div>}
-                          </div>
-                      );
-                    })}
-                  </div>
+                  <CabVotingTable 
+                    rfcs={rfcs}
+                    votes={votes}
+                    decisions={decisions}
+                    currentUser={currentUser}
+                    handleEvaluationClick={handleEvaluationClick}
+                    handleOpenRecommendations={handleOpenRecommendations}
+                  />
                 )}
                 {activeTab === 'participants' && (
-                  <div className="cm-participants-view">
-                    <div className="cm-section-card">
-                      <h4>Membres Permanents</h4>
-                      <div className="cm-members-grid">
-                        {selectedMeeting.cab_membres?.map(m => {
-                          const isPresident = m.role === 'PRESIDENT';
-                          return (
-                            <div key={m.id_user} className="cm-member-badge-card" style={isPresident ? { border: '2px solid #fbbf24', background: '#fffbeb' } : {}}>
-                              <div className="cm-mbc-avatar" style={isPresident ? { background: '#fbbf24' } : {}}>{(m.utilisateur?.prenom_user || '?')[0]}</div>
-                              <div className="cm-mbc-body">
-                                <span>{m.utilisateur?.prenom_user} {m.utilisateur?.nom_user}</span>
-                                {isPresident && <span style={{ fontSize: '0.65rem', color: '#b45309', fontWeight: 800 }}>PRÉSIDENT</span>}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
+                  <CabParticipantList participants={participants} cabMembres={selectedMeeting.cab_membres} />
                 )}
               </div>
             </div>
@@ -460,277 +392,25 @@ const CabMeetingsMember = () => {
         </div>
       </div>
 
-      {showEvaluationModal && selectedRfcForEval && (
-        <div className="cab-modal-backdrop" onClick={() => setShowEvaluationModal(false)}>
-          <div className="cab-modal cab-modal--xl premium-evaluation" onClick={e => e.stopPropagation()}>
-            <div className="modal-top-rfc-style premium">
-              <div className="rfc-style-icon-wrapper">
-                <FiFileText size={20} />
-              </div>
-              <div className="rfc-style-header-text">
-                <h2>Évaluation Détaillée — #{selectedRfcForEval.code_rfc}</h2>
-                <div className="rfc-style-subtitle">{selectedRfcForEval.titre_rfc}</div>
-              </div>
-              <button className="close-btn-rfc-style" onClick={() => setShowEvaluationModal(false)}><FiX size={24} /></button>
-            </div>
-            <div className="cab-modal-body">
-              <div className="evaluation-form">
-                {/* Détails RFC — lecture seule */}
-                <div className="eval-section">
-                  <h3>📋 Détails de la RFC</h3>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <CabEvaluationModal 
+        show={showEvaluationModal}
+        onClose={() => setShowEvaluationModal(false)}
+        rfc={selectedRfcForEval}
+        evaluation={evaluation}
+        setEvaluation={setEvaluation}
+        submittingEval={submittingEval}
+        handleSubmitEvaluation={handleSubmitEvaluation}
+        handleVote={handleVote}
+        votes={votes}
+        decisions={decisions}
+        currentUser={currentUser}
+      />
 
-                    {/* Description */}
-                    <div>
-                      <div style={{ fontSize: '0.72rem', fontWeight: '700', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#3b82f6', display: 'inline-block' }} />
-                        Description
-                      </div>
-                      <div style={{
-                        background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px',
-                        padding: '0.875rem 1rem', fontSize: '0.875rem', lineHeight: '1.7',
-                        color: selectedRfcForEval.description ? '#334155' : '#94a3b8',
-                        fontStyle: selectedRfcForEval.description ? 'normal' : 'italic',
-                        userSelect: 'text', minHeight: '72px'
-                      }}>
-                        {selectedRfcForEval.description || 'Aucune description fournie.'}
-                      </div>
-                    </div>
-
-                    {/* Justification Business */}
-                    <div>
-                      <div style={{ fontSize: '0.72rem', fontWeight: '700', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#8b5cf6', display: 'inline-block' }} />
-                        Justification Business
-                      </div>
-                      <div style={{
-                        background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: '10px',
-                        padding: '0.875rem 1rem', fontSize: '0.875rem', lineHeight: '1.7',
-                        color: selectedRfcForEval.justification ? '#4c1d95' : '#94a3b8',
-                        fontStyle: selectedRfcForEval.justification ? 'normal' : 'italic',
-                        userSelect: 'text', minHeight: '60px'
-                      }}>
-                        {selectedRfcForEval.justification || 'Aucune justification fournie.'}
-                      </div>
-                    </div>
-
-                    {/* Statut Actuel */}
-                    <div>
-                      <div style={{ fontSize: '0.72rem', fontWeight: '700', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
-                        Statut Actuel
-                      </div>
-                      {(() => {
-                        const code  = selectedRfcForEval.statut?.code_statut || selectedRfcForEval.statut_rfc || '';
-                        const label = selectedRfcForEval.statut?.libelle || code || '—';
-                        const cfg = {
-                          SOUMISE:   { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
-                          EN_COURS:  { bg: '#fff7ed', color: '#c2410c', border: '#fed7aa' },
-                          APPROUVEE: { bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0' },
-                          REJETEE:   { bg: '#fef2f2', color: '#dc2626', border: '#fecaca' },
-                          AJOURNEE:  { bg: '#fefce8', color: '#ca8a04', border: '#fef08a' },
-                          CLOTUREE:  { bg: '#f8fafc', color: '#475569', border: '#e2e8f0' },
-                        };
-                        const s = cfg[code] || { bg: '#f8fafc', color: '#64748b', border: '#e2e8f0' };
-                        return (
-                          <span style={{
-                            display: 'inline-flex', alignItems: 'center', gap: '6px',
-                            background: s.bg, color: s.color, border: `1.5px solid ${s.border}`,
-                            padding: '6px 16px', borderRadius: '20px', fontWeight: '700', fontSize: '0.875rem'
-                          }}>
-                            {label}
-                          </span>
-                        );
-                      })()}
-                    </div>
-
-                  </div>
-                </div>
-
-                {/* Risque */}
-                <div className="eval-section">
-                  <h3>⚠️ Évaluation des Risques</h3>
-                  <div className="risk-buttons" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    {['FAIBLE', 'MOYEN', 'ELEVE', 'CRITIQUE'].map(risk => (
-                      <button
-                        key={risk}
-                        type="button"
-                        className={`risk-btn ${evaluation.niveau_risque === risk ? 'active' : ''}`}
-                        onClick={() => setEvaluation({...evaluation, niveau_risque: risk})}
-                        style={{ 
-                          padding: '0.5rem 1rem', borderRadius: '8px', border: '2px solid transparent', cursor: 'pointer', fontWeight: '700', fontSize: '0.8rem',
-                          '--risk-color': risk === 'FAIBLE' ? '#10b981' : risk === 'MOYEN' ? '#f59e0b' : risk === 'ELEVE' ? '#ef4444' : '#7c2d12',
-                          borderColor: evaluation.niveau_risque === risk ? 'var(--risk-color)' : '#e2e8f0',
-                          backgroundColor: evaluation.niveau_risque === risk ? 'var(--risk-color)' : 'white',
-                          color: evaluation.niveau_risque === risk ? 'white' : '#64748b'
-                        }}
-                      >
-                        {risk}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Recommandations */}
-                <div className="eval-section">
-                  <h3>💡 Recommandations & Conditions</h3>
-                  <div className="impact-grid">
-                    <div className="impact-field">
-                      <label>Conditions d'exécution</label>
-                      <textarea
-                        value={evaluation.conditions}
-                        onChange={e => setEvaluation({...evaluation, conditions: e.target.value})}
-                        rows={2}
-                        placeholder="Quelles sont les conditions impératives ?"
-                      />
-                    </div>
-                    <div className="impact-field">
-                      <label>Sécurité / Rollback</label>
-                      <textarea
-                        value={evaluation.securite_rollback}
-                        onChange={e => setEvaluation({...evaluation, securite_rollback: e.target.value})}
-                        rows={2}
-                        placeholder="Plan de secours..."
-                      />
-                    </div>
-                    <div className="impact-field">
-                      <label>Précautions</label>
-                      <textarea
-                        value={evaluation.precautions}
-                        onChange={e => setEvaluation({...evaluation, precautions: e.target.value})}
-                        rows={2}
-                        placeholder="Précautions techniques..."
-                      />
-                    </div>
-                  </div>
-                  <div style={{ marginTop: '1.25rem', display: 'flex', justifyContent: 'flex-end' }}>
-                    <button 
-                      className="btn-primary" 
-                      onClick={() => handleSubmitEvaluation(false)}
-                      disabled={submittingEval}
-                      style={{ background: '#7c3aed', borderColor: '#7c3aed', padding: '0.6rem 1.5rem', borderRadius: '10px' }}
-                    >
-                      <FiCheck /> {submittingEval ? 'Enregistrement...' : 'Enregistrer mon avis'}
-                    </button>
-                  </div>
-                </div>
-
-                {/* VOTE SECTION */}
-                {(() => {
-                  const rfcVotes = votes.filter(v => v.id_rfc === selectedRfcForEval.id_rfc);
-                  const myVote = rfcVotes.find(v => (v.utilisateur?.id_user || v.id_user) === currentUser.id_user);
-                  const isClosed = decisions.some(d => d.id_rfc === selectedRfcForEval.id_rfc);
-
-                  if (isClosed) return (
-                    <div className="eval-section" style={{ borderTop: '2px dashed #e2e8f0', paddingTop: '1.5rem', marginTop: '1.5rem', textAlign: 'center' }}>
-                      <h3 style={{ color: '#64748b' }}><FiCheckCircle /> Session Clôturée</h3>
-                      <p style={{ color: '#94a3b8', fontSize: '0.9rem' }}>Une décision finale a déjà été prise pour cette RFC.</p>
-                    </div>
-                  );
-
-                  if (myVote) return (
-                    <div className="eval-section" style={{ borderTop: '2px dashed #e2e8f0', paddingTop: '1.5rem', marginTop: '1.5rem', textAlign: 'center' }}>
-                      <h3 style={{ color: '#10b981' }}><FiCheck /> Votre vote est enregistré</h3>
-                      <div style={{ marginTop: '0.5rem' }}>
-                        <span className={`cm-v-tag ${myVote.valeur_vote.toLowerCase()}`} style={{ fontSize: '1rem', padding: '8px 24px' }}>
-                          {myVote.valeur_vote}
-                        </span>
-                      </div>
-                    </div>
-                  );
-
-                  return (
-                    <div className="eval-section" style={{ borderTop: '2px dashed #e2e8f0', paddingTop: '1.5rem', marginTop: '1.5rem' }}>
-                      <h3 style={{ color: '#7c3aed' }}><FiTrendingUp /> Exprimer votre vote</h3>
-                      <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-                        <button 
-                          className="btn-vote-modal approve"
-                          onClick={async () => {
-                            const ok = await handleVote(selectedRfcForEval.id_rfc, 'APPROUVER');
-                            if (ok) handleSubmitEvaluation();
-                          }}
-                          style={{ flex: 1, padding: '0.75rem', borderRadius: '10px', border: 'none', background: '#10b981', color: 'white', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
-                        >
-                          <FiCheck /> APPROUVER
-                        </button>
-                        <button 
-                          className="btn-vote-modal reject"
-                          onClick={async () => {
-                            const ok = await handleVote(selectedRfcForEval.id_rfc, 'REJETER');
-                            if (ok) handleSubmitEvaluation();
-                          }}
-                          style={{ flex: 1, padding: '0.75rem', borderRadius: '10px', border: 'none', background: '#ef4444', color: 'white', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
-                        >
-                          <FiX /> REJETER
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── RECOMMENDATIONS VIEWER MODAL ──────────────────────── */}
-      {showRecModal && currentRecs && (
-        <div className="cab-modal-overlay" onClick={() => setShowRecModal(false)}>
-          <div className="cab-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '500px' }}>
-            <div className="cab-modal-header">
-              <div className="header-with-icon">
-                <div className="header-icon-circle" style={{ background: currentRecs.empty ? '#fff1f2' : '#eff6ff', color: currentRecs.empty ? '#e11d48' : '#3b82f6' }}>
-                  {currentRecs.empty ? <FiAlertCircle /> : <FiFileText />}
-                </div>
-                <div>
-                  <h2>Recommandations</h2>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748b' }}>
-                    {currentRecs.empty ? 'Aucun avis enregistré' : `RFC #${currentRecs.rfcCode} · Vos analyses`}
-                  </p>
-                </div>
-              </div>
-              <button className="modal-close" onClick={() => setShowRecModal(false)}><FiX /></button>
-            </div>
-            <div className="cab-modal-body">
-              {currentRecs.empty ? (
-                <div style={{ textAlign: 'center', padding: '1rem' }}>
-                  <FiAlertTriangle size={48} color="#fca5a5" style={{ marginBottom: '1rem' }} />
-                  <p style={{ color: '#64748b' }}>Vous n'avez pas encore soumis de recommandations pour ce dossier.</p>
-                </div>
-              ) : (
-                <div className="recommendations-grid">
-                  <div className="rec-item" style={{ gridColumn: '1 / -1', background: '#f8fafc', border: '1.5px solid #e2e8f0' }}>
-                    <div className="rec-label" style={{ color: '#1e293b' }}><FiAlertTriangle /> Niveau de Risque</div>
-                    <div className="rec-value">
-                      <span style={{ 
-                        padding: '4px 12px', borderRadius: '12px', background: '#334155', color: 'white', fontSize: '0.75rem', fontWeight: 800,
-                        backgroundColor: currentRecs.niveau_risque === 'FAIBLE' ? '#10b981' : currentRecs.niveau_risque === 'MOYEN' ? '#f59e0b' : currentRecs.niveau_risque === 'ELEVE' ? '#ef4444' : '#7c2d12'
-                      }}>
-                        {currentRecs.niveau_risque}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="rec-item">
-                    <div className="rec-label"><FiCheckCircle /> Conditions d'exécution</div>
-                    <div className="rec-value">{currentRecs.conditions}</div>
-                  </div>
-                  <div className="rec-item">
-                    <div className="rec-label"><FiShield /> Sécurité / Rollback</div>
-                    <div className="rec-value">{currentRecs.securite_rollback}</div>
-                  </div>
-                  <div className="rec-item">
-                    <div className="rec-label"><FiAlertTriangle /> Précautions</div>
-                    <div className="rec-value">{currentRecs.precautions}</div>
-                  </div>
-                </div>
-              )}
-            </div>
-            <div className="cab-modal-footer">
-              <button className="btn-close-rec" onClick={() => setShowRecModal(false)}>Fermer</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <CabRecommendationsModal 
+        show={showRecModal}
+        onClose={() => setShowRecModal(false)}
+        currentRecs={currentRecs}
+      />
     </div>
   );
 };

@@ -13,6 +13,7 @@ import Badge from '../../components/common/Badge';
 import Avatar from '../../components/common/Avatar';
 import InlineEditableBadge from '../../components/common/InlineEditableBadge';
 import StatCard from '../../components/common/StatCard';
+import UnifiedRfcTable from '../../components/common/UnifiedRfcTable';
 import './InquiryHub.css';
 import '../changemanager/RfcManagement.css'; // On importe le CSS de l'admin pour avoir les mêmes classes
 
@@ -300,153 +301,35 @@ const InquiryHub = () => {
           overflow: 'hidden',
           border: '1px solid #e2e8f0'
         }}>
-          <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', minWidth: '1000px', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                <th style={{ position: 'sticky', left: 0, zIndex: 3, background: '#f8fafc', padding: '12px 16px', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#64748b', textAlign: 'left', whiteSpace: 'nowrap', borderRight: '1px solid #e2e8f0' }}>
-                  RFC & Code
-                </th>
-                <th style={thStyle}>Demandeur</th>
-                <th style={thStyle}>Type</th>
-                <th style={thStyle}>Priorité</th>
-                <th style={thStyle}>Env</th>
-                <th style={{ ...thStyle, textAlign: 'center' }}>Statut</th>
-                <th style={{ position: 'sticky', right: 0, zIndex: 3, background: '#f8fafc', padding: '12px 16px', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#64748b', textAlign: 'right', whiteSpace: 'nowrap', borderLeft: '1px solid #e2e8f0' }}>
-                  Actions
-                </th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '3rem', color: '#94a3b8' }}>Chargement des RFCs...</td>
-                </tr>
-              ) : filteredData.length === 0 ? (
-                <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '3rem', color: '#94a3b8' }}>
-                    <FiFileText size={40} style={{ display: 'block', margin: '0 auto 1rem', opacity: 0.3 }} />
-                    Aucune RFC trouvée.
-                  </td>
-                </tr>
-              ) : filteredData.map((rfc) => (
-                <tr key={rfc.id_rfc} onClick={() => handleOpenTriage(rfc)}
-                  style={{ borderBottom: '1px solid #f1f5f9', cursor: 'pointer', background: '#ffffff', transition: 'background 0.15s' }}
-                  onMouseEnter={e => e.currentTarget.style.background = '#f8fafc'}
-                  onMouseLeave={e => e.currentTarget.style.background = '#ffffff'}
-                >
-                  {/* 1. RFC titre + code */}
-                  <td style={{ position: 'sticky', left: 0, zIndex: 2, background: 'inherit', padding: '14px 16px', borderRight: '1px solid #f1f5f9' }}>
-                    <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.82rem', maxWidth: '250px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginBottom: '3px' }} title={rfc.titre_rfc}>
-                      {rfc.titre_rfc}
-                    </div>
-                    <div style={{ fontSize: '0.72rem', color: '#3b82f6', fontWeight: 600 }}>#{rfc.code_rfc}</div>
-                  </td>
-
-                  {/* 2. Demandeur */}
-                  <td style={tdStyle}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <Avatar 
-                        prenom={rfc.demandeur?.prenom_user} 
-                        nom={rfc.demandeur?.nom_user} 
-                        size={34} 
-                        radius="10px" 
-                      />
-                      <span style={{ fontSize: '0.875rem', fontWeight: 600, color: '#1e293b' }}>
-                        {`${rfc.demandeur?.prenom_user || '—'} ${rfc.demandeur?.nom_user || ''}`.trim()}
-                      </span>
-                    </div>
-                  </td>
-
-                  {/* 3. Type */}
-                  <td style={tdStyle}>
-                    <span style={{ padding: '4px 10px', borderRadius: '6px', background: '#f1f5f9', color: '#475569', fontSize: '0.75rem', fontWeight: 600 }}>
-                      {rfc.typeRfc?.type || '—'}
-                    </span>
-                  </td>
-
-                  {/* 4. Priorité */}
-                  <td style={tdStyle}>
-                    {(() => {
-                        const pId = rfc.id_priorite || rfc.priorite?.id_priorite;
-                        const p = priorities.find(pr => String(pr.id_priorite) === String(pId));
-                        const label = p?.libelle?.toUpperCase() || '—';
-                        
-                        const colors = {
-                          'FAIBLE':   { bg: '#f0fdf4', color: '#16a34a', border: '#dcfce7' },
-                          'BASSE':    { bg: '#dcfce7', color: '#15803d', border: '#bbf7d0' },
-                          'MOYENNE':  { bg: '#fefce8', color: '#a16207', border: '#fef9c3' },
-                          'NORMAL':   { bg: '#fefce8', color: '#a16207', border: '#fef9c3' },
-                          'HAUTE':    { bg: '#fff7ed', color: '#ea580c', border: '#ffedd5' },
-                          'URGENT':   { bg: '#fef2f2', color: '#dc2626', border: '#fee2e2' },
-                          'CRITIQUE': { bg: '#fef2f2', color: '#dc2626', border: '#fee2e2' },
-                          'P0':       { bg: '#fef2f2', color: '#dc2626', border: '#fee2e2' },
-                          'P1':       { bg: '#fef2f2', color: '#dc2626', border: '#fee2e2' },
-                        };
-                        const style = colors[label] || { bg: '#f8fafc', color: '#64748b', border: '#e2e8f0' };
-                        return (
-                          <span style={{ padding: '0.25rem 0.6rem', borderRadius: '6px', fontSize: '0.78rem', fontWeight: '700', background: style.bg, color: style.color, border: `1px solid ${style.border}` }}>
-                            {p?.libelle || '—'}
-                          </span>
-                        );
-                      })()}
-                  </td>
-
-                  {/* 5. Env */}
-                  <td style={tdStyle}>
-                    <span style={{ padding: '4px 10px', borderRadius: '6px', background: '#f8fafc', color: '#475569', fontSize: '0.75rem', fontWeight: 600, border: '1px solid #e2e8f0' }}>
-                      {rfc.environnement?.nom_env || environnements.find(e => String(e.id_env) === String(rfc.id_env))?.nom_env || '—'}
-                    </span>
-                  </td>
-
-                  {/* 6. Statut */}
-                  <td style={{ ...tdStyle, textAlign: 'center' }}>
-                    <div style={{ display: 'flex', justifyContent: 'center' }}>
-                      <Badge variant={
-                        rfc.statut?.code_statut === 'APPROUVEE' || rfc.statut?.code_statut === 'CLOTUREE' ? 'success' :
-                        rfc.statut?.code_statut === 'REJETEE' ? 'danger' :
-                        ['PLANIFIEE', 'EN_COURS'].includes(rfc.statut?.code_statut) ? 'primary' : 'warning'
-                      }>
-                        {rfc.statut?.libelle || '—'}
-                      </Badge>
-                    </div>
-                  </td>
-
-                  {/* 7. Actions */}
-                  <td style={{ position: 'sticky', right: 0, zIndex: 2, background: 'inherit', padding: '14px 16px', borderLeft: '1px solid #f1f5f9', textAlign: 'right' }}>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                      <button 
-                        onClick={(e) => { e.stopPropagation(); handleOpenTriage(rfc); }}
-                        style={{ padding: '6px 12px', borderRadius: '6px', background: '#eff6ff', color: '#2563eb', border: '1px solid #bfdbfe', fontWeight: 600, fontSize: '0.75rem', cursor: 'pointer', transition: 'all 0.2s' }}
-                        onMouseEnter={e => e.currentTarget.style.background = '#dbeafe'}
-                        onMouseLeave={e => e.currentTarget.style.background = '#eff6ff'}
-                        title="Qualifier la demande"
-                      >
-                        <FiZap /> Qualifier
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+          <UnifiedRfcTable 
+            data={filteredData} 
+            loading={loading} 
+            variant="hub" 
+            priorities={priorities} 
+            environnements={environnements} 
+            onRowClick={handleOpenTriage} 
+          />
       </div>
     </div>
       {selectedItem && (
         <div className="modal-backdrop" onClick={() => setSelectedItem(null)}>
-          <div className="modal-box" onClick={e => e.stopPropagation()} style={{ width: '750px', maxWidth: '90vw', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
-            <div className="modal-top modal-top-approve">
-              <div className="modal-ico"><FiZap /></div>
-              <div style={{ flex: 1 }}>
-                <h2>Qualification Service Desk</h2>
-                <p>Analyse et préparation de la RFC avant transfert au Change Manager</p>
+          <div className="modal-box glass-card" onClick={e => e.stopPropagation()} style={{ width: '750px', maxWidth: '90vw', maxHeight: '90vh', display: 'flex', flexDirection: 'column', background: '#f0f9ff', border: '1px solid #003366', padding: 0 }}>
+            <div className="modal-top-rfc-style" style={{ background: '#003366', borderBottom: '1px solid #002855', padding: '1.5rem 2rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+                <div className="rfc-style-icon-wrapper" style={{ background: 'rgba(255, 255, 255, 0.1)', color: '#ffffff', borderColor: 'rgba(255, 255, 255, 0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '40px', height: '40px', borderRadius: '10px' }}>
+                  <FiZap size={20} />
+                </div>
+                <div className="rfc-style-header-text">
+                  <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: '700', color: '#ffffff' }}>Qualification Service Desk</h2>
+                  <p style={{ margin: '5px 0 0 0', fontSize: '0.85rem', color: 'rgba(255, 255, 255, 0.7)' }}>Analyse et préparation de la RFC avant transfert au Change Manager</p>
+                </div>
               </div>
-              <button onClick={() => setSelectedItem(null)} style={{ background: 'transparent', border: 'none', color: '#64748b', cursor: 'pointer', padding: '4px' }}><FiX size={24} /></button>
+              <button onClick={() => setSelectedItem(null)} className="close-btn-rfc-style" style={{ background: 'transparent', border: 'none', color: '#ffffff', cursor: 'pointer', padding: '4px', display: 'flex', transition: 'opacity 0.2s' }} onMouseEnter={e => e.currentTarget.style.opacity = 0.7} onMouseLeave={e => e.currentTarget.style.opacity = 1}>
+                <FiX size={24} />
+              </button>
             </div>
             
-            <div className="modal-body" style={{ overflowY: 'auto' }}>
+            <div className="modal-body" style={{ overflowY: 'auto', padding: '2rem' }}>
               <div style={{ marginBottom: '1.5rem', background: 'rgba(255,255,255,0.5)', padding: '1.25rem', borderRadius: '16px', border: '1px solid #e2e8f0' }}>
                 <label>Détails de la demande</label>
                 <div style={{ fontWeight: 800, fontSize: '1.1rem', color: '#0f172a', marginBottom: '8px' }}>{selectedItem.titre_rfc}</div>

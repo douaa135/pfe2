@@ -9,8 +9,12 @@ import {
 import api from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
 import StatCard from '../../components/common/StatCard';
+import Toast from '../../components/common/Toast';
 import './MyTasks.css';
 import '../changemanager/RfcManagement.css';
+import { useTaskManagement } from '../../hooks/useTaskManagement';
+import TaskExecutionCard from './components/TaskExecutionCard';
+import PIRReportForm from './components/PIRReportForm';
 
 const getTaskStatusClass = (code) => {
   switch(code) {
@@ -26,18 +30,22 @@ const getTaskStatusClass = (code) => {
 const MyTasks = () => {
   const { user } = useAuth();
   const location = useLocation();
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { tasks, loading, fetchTasks, updateTaskStatus, declareTaskResult } = useTaskManagement();
+
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('ALL');
   const [selectedTask, setSelectedTask] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [pirForm, setPirForm] = useState({ show: false, description: '' });
-  const [newLog, setNewLog] = useState({ titre_journal: '', description: '' });
-  const [statutsTache, setStatutsTache] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [kpiFilter, setKpiFilter] = useState('');
+  const [toast, setToast] = useState(null);
+
+  const showToast = (msg, type = 'success') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 4000);
+  };
 
   const filteredTasks = tasks
     .filter((task) => {
@@ -76,13 +84,7 @@ const MyTasks = () => {
 
   useEffect(() => {
     fetchTasks();
-    fetchStatuts();
-  }, [user]);
-
-  useEffect(() => {
-    fetchTasks();
-    fetchStatuts();
-  }, [user]);
+  }, [user, fetchTasks]);
 
   // Lecture du paramètre kpi depuis l'URL (pour les alertes)
   useEffect(() => {
@@ -94,135 +96,19 @@ const MyTasks = () => {
     }
   }, [location.search]);
 
-  const fetchTasks = async () => {
-    if (!user?.id_user) return;
-    setLoading(true);
-    try {
-      // 1. Récupérer les changements
-      // On récupère tout pour être sûr de ne rien rater, mais on optimise ensuite
-      const res = await api.get('/changements?limit=1000');
-      const data = res.data || res;
-      const allChanges = data.changements || (Array.isArray(data) ? data : []);
-      
-      // 2. Récupérer les tâches de chaque changement en parallèle
-      // OPTIMISATION : On saute les changements qui n'ont aucune tâche (via _count)
-      const taskPromises = allChanges.map(async (change) => {
-        try {
-          if (change._count && change._count.taches === 0) return [];
-
-          const tRes = await api.get(`/changements/${change.id_changement}/taches`);
-          const tData = tRes.data || tRes;
-          const rawTasks = tData.taches || (Array.isArray(tData) ? tData : []);
-          
-          // Filtrer par implémenteur courant
-          const myTasks = rawTasks.filter(t => 
-            String(t.id_user) === String(user.id_user) || 
-            String(t.implementeur?.id_user) === String(user.id_user)
-          );
-          
-          // Enrichir avec les infos du changement pour les KPIs
-          return myTasks.map(t => {
-            const rfcPrio = change.rfc?.priorite?.code_priorite || '';
-            const changeType = (change.rfc?.typeRfc?.type || change.type_changement || '').toUpperCase();
-            
-            return {
-              ...t,
-              changement: change,
-              priorite_code: rfcPrio || 'NORMALE',
-              is_change_urgent: (
-                changeType === 'URGENCE' || 
-                changeType === 'URGENT' || 
-                change.rfc?.urgence === true ||
-                rfcPrio === 'HAUTE' || 
-                rfcPrio === 'CRITIQUE' ||
-                rfcPrio === 'P4' || 
-                rfcPrio === 'P5'
-              )
-            };
-          });
-        } catch (e) {
-          return [];
-        }
-      });
-
-      const results = await Promise.allSettled(taskPromises);
-      const userTasks = results
-        .filter(r => r.status === 'fulfilled')
-        .flatMap(r => r.value || []);
-      
-      // Trier par date
-      userTasks.sort((a, b) => new Date(b.date_creation) - new Date(a.date_creation));
-      setTasks(userTasks);
-    } catch (error) {
-      console.error('Fetch My Tasks Error:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchStatuts = async () => {
-    try {
-      const res = await api.get('/statuts?contexte=TACHE');
-      // L'intercepteur unwrappe 'data' de la réponse axios.
-      // Le backend renvoie { success, data: { statuts: [...] } }
-      // Donc res = { success, data: { statuts: [...] } } OU res = { statuts: [...] } selon l'unwrapping
-      const list = res?.statuts || res?.data?.statuts || res?.data || (Array.isArray(res) ? res : []);
-      setStatutsTache(Array.isArray(list) ? list : []);
-    } catch (e) { 
-      console.error('Fetch Statuts Error:', e); 
-    }
-  };
-
   const handleUpdateStatus = async (taskId, nextStatusCode) => {
-    const nextStatut = statutsTache.find(s => s.code_statut === nextStatusCode);
-    if (!nextStatut) {
-      alert(`Erreur : Le statut "${nextStatusCode}" est introuvable.`);
-      return;
-    }
     try {
-      // api.patch retourne déjà response.data
-      const res = await api.patch(`/taches/${taskId}/statut`, { id_statut: nextStatut.id_statut });
-      
-      // On vérifie si la requête a réussi (l'intercepteur rejette si status >= 400)
-      if (res) {
-        await fetchTasks();
-        if (selectedTask?.id_tache === taskId) {
-           const response = await api.get(`/taches/${taskId}`);
-           // R.success renvoie { success: true, data: { tache: ... } }
-           // L'intercepteur unwrappe 'data' de la réponse axios, donc response = { success, data }
-           const tacheObj = response?.data?.tache || response?.tache || response;
-           
-           if (tacheObj && typeof tacheObj === 'object') {
-             tacheObj.changement = selectedTask.changement;
-             setSelectedTask(tacheObj);
-           }
-        }
-      }
-    } catch (error) {
-      console.error('Update Status Error:', error);
-      alert(error?.message || error?.error || 'Erreur lors du changement de statut.');
-    }
-  };
-
-  const handleAddLog = async (e) => {
-    e.preventDefault();
-    if (!newLog.description.trim()) return;
-
-    try {
-      const res = await api.post(`/taches/${selectedTask.id_tache}/journaux`, newLog);
-      if (res) {
-        const response = await api.get(`/taches/${selectedTask.id_tache}`);
+      await updateTaskStatus(taskId, nextStatusCode);
+      if (selectedTask?.id_tache === taskId) {
+        const response = await api.get(`/taches/${taskId}`);
         const tacheObj = response?.data?.tache || response?.tache || response;
-        
         if (tacheObj && typeof tacheObj === 'object') {
           tacheObj.changement = selectedTask.changement;
           setSelectedTask(tacheObj);
         }
-        setNewLog({ titre_journal: '', description: '' });
       }
     } catch (error) {
-      console.error('Add Log Error:', error);
-      alert(error?.message || 'Erreur lors de l\'ajout du journal.');
+      alert(error.message);
     }
   };
 
@@ -267,33 +153,12 @@ Vérifications post-implémentation effectuées:
 
   const handleSubmitResult = async () => {
     try {
-      // 1. Ajouter le journal d'exécution
-      await api.post(`/taches/${selectedTask.id_tache}/journaux`, {
-        titre_journal: pirForm.isEchec ? 'INCIDENT / ÉCHEC' : 'SUCCÈS D\'EXÉCUTION',
-        description: pirForm.description
-      });
-      
-      // 2. Changer le statut de la tâche
-      const targetCode = pirForm.isEchec ? 'ANNULEE' : 'TERMINEE';
-      const statusToSet = statutsTache.find(s => s.code_statut === targetCode);
-      
-      if (!statusToSet) {
-        throw new Error(`Le statut cible "${targetCode}" est introuvable dans le référentiel.`);
-      }
-
-      await api.patch(`/taches/${selectedTask.id_tache}/statut`, { id_statut: statusToSet.id_statut });
-      
-      alert(pirForm.isEchec ? 'Incident signalé et transmis au Change Manager.' : 'Exécution terminée avec succès.');
-      
-      // 3. Nettoyage et rafraîchissement
+      await declareTaskResult(selectedTask.id_tache, pirForm);
+      showToast(pirForm.isEchec ? 'Incident signalé et transmis au Change Manager.' : 'Exécution terminée avec succès.', pirForm.isEchec ? 'error' : 'success');
       setPirForm({ show: false, description: '' });
-      await fetchTasks();
       setShowModal(false);
     } catch (error) {
-      console.error('Declaration Result Error:', error);
-      // L'intercepteur retourne déjà l'objet d'erreur du backend ou le message d'erreur axios
-      const errorMsg = error?.message || error?.error || 'Erreur lors de la déclaration du résultat.';
-      alert(errorMsg);
+      showToast(error?.message || 'Erreur lors de la déclaration du résultat.', 'error');
     }
   };
 
@@ -312,6 +177,7 @@ Vérifications post-implémentation effectuées:
 
   return (
     <div className="my-tasks-container">
+      {toast && <Toast msg={toast.msg} type={toast.type} onClose={() => setToast(null)} />}
       <div className="premium-header-card">
         <div className="premium-header-left">
           <div className="premium-header-icon" style={{ background: '#f5f3ff', color: '#7c3aed', borderColor: '#ddd6fe' }}>
@@ -511,159 +377,20 @@ Vérifications post-implémentation effectuées:
         </div>
       </div>
 
-      {showModal && selectedTask && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal-box-cab glass-card-cab tm-modal-large" style={{ maxWidth: '680px', background: '#f0f9ff', border: '1px solid #bae6fd' }} onClick={e => e.stopPropagation()}>
+      <TaskExecutionCard
+        showModal={showModal}
+        setShowModal={setShowModal}
+        selectedTask={selectedTask}
+        user={user}
+        handleUpdateStatus={handleUpdateStatus}
+        handleDeclarrerResultat={handleDeclarrerResultat}
+      />
 
-            {/* ── Header bleu foncé ── */}
-            <div className="modal-top-rfc-style" style={{ background: '#003366', borderBottom: '1px solid #002855', padding: '1.5rem 2rem' }}>
-              <div className="rfc-style-icon-wrapper" style={{ background: 'rgba(255,255,255,0.1)', color: '#ffffff', borderColor: 'rgba(255,255,255,0.2)' }}>
-                <FiFileText />
-              </div>
-              <div className="rfc-style-header-text">
-                <h2 style={{ color: '#ffffff' }}>Détails de la Tâche</h2>
-                <div className="rfc-style-subtitle" style={{ color: 'rgba(255,255,255,0.75)' }}>
-                  {selectedTask.code_tache} &bull; {selectedTask.changement?.code_changement || '—'}
-                  {selectedTask.changement?.rfc?.typeRfc?.type && (
-                    <span style={{ marginLeft: '8px', background: selectedTask.changement.rfc.typeRfc.type === 'URGENT' ? 'rgba(239,68,68,0.25)' : 'rgba(255,255,255,0.15)', padding: '1px 8px', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 700 }}>
-                      {selectedTask.changement.rfc.typeRfc.type}
-                    </span>
-                  )}
-                  {selectedTask.changement?.rfc?.code_rfc && <span style={{ marginLeft: '8px' }}>&bull; {selectedTask.changement.rfc.code_rfc}</span>}
-                </div>
-              </div>
-              <button className="close-btn-rfc-style" onClick={() => setShowModal(false)} style={{ color: '#ffffff' }}><FiX size={22} /></button>
-            </div>
-
-            {/* ── Corps ── */}
-            <div className="modal-body" style={{ background: 'transparent' }}>
-              <div className="tm-detail-grid">
-                <div className="form-group-cab tm-col-span-2" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <label style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 700, margin: 0 }}>Titre de la Tâche</label>
-                  <div className="tm-detail-box tm-title-box">{selectedTask.titre_tache}</div>
-                </div>
-                <div className="form-group-cab tm-col-span-2" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <label style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 700, margin: 0 }}>Description</label>
-                  <div className="tm-detail-box tm-description-box">
-                    {selectedTask.description || 'Aucune description fournie.'}
-                  </div>
-                </div>
-                <div className="form-group-cab" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <label style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 700, margin: 0 }}>Statut</label>
-                  <div className="tm-detail-box">
-                    <span className={`status-badge status-badge-md ${getTaskStatusClass(selectedTask.statut?.code_statut)}`}>
-                      {selectedTask.statut?.libelle || 'N/A'}
-                    </span>
-                  </div>
-                </div>
-                <div className="form-group-cab" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <label style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 700, margin: 0 }}>Priorité</label>
-                  <div className="tm-detail-box">
-                    <span style={{
-                      padding: '3px 10px', borderRadius: '12px', fontSize: '0.75rem', fontWeight: '700',
-                      background: (selectedTask.priorite_code === 'CRITIQUE' || selectedTask.priorite_code === 'P5') ? '#fef2f2' : (selectedTask.priorite_code === 'HAUTE' || selectedTask.priorite_code === 'P4') ? '#fff7ed' : '#f0fdf4',
-                      color: (selectedTask.priorite_code === 'CRITIQUE' || selectedTask.priorite_code === 'P5') ? '#ef4444' : (selectedTask.priorite_code === 'HAUTE' || selectedTask.priorite_code === 'P4') ? '#f97316' : '#22c55e'
-                    }}>
-                      {selectedTask.priorite_code || 'NORMALE'}
-                    </span>
-                  </div>
-                </div>
-                <div className="form-group-cab" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <label style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 700, margin: 0 }}>Référence / Changement</label>
-                  <div className="tm-detail-box" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                    <span style={{ color: '#2563eb', fontWeight: 800 }}>{selectedTask.code_tache}</span>
-                    {selectedTask.changement?.code_changement && (
-                      <span style={{ fontSize: '0.8rem', background: '#e2e8f0', padding: '2px 6px', borderRadius: '4px', color: '#475569', fontWeight: 600 }}>{selectedTask.changement.code_changement}</span>
-                    )}
-                  </div>
-                </div>
-                <div className="form-group-cab" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <label style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 700, margin: 0 }}>Assigné à</label>
-                  <div className="tm-detail-box tm-detail-with-icon" style={{ display: 'flex', alignItems: 'center' }}>
-                    <FiUser className="tm-muted-icon"/>
-                    {user?.prenom_user} {user?.nom_user}
-                  </div>
-                </div>
-                <div className="form-group-cab" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <label style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 700, margin: 0 }}>Début prévu</label>
-                  <div className="tm-detail-box tm-detail-with-icon" style={{ display: 'flex', alignItems: 'center' }}>
-                    <FiCalendar className="tm-muted-icon"/>
-                    {selectedTask.date_debut_prevue ? new Date(selectedTask.date_debut_prevue).toLocaleString() : new Date(selectedTask.date_creation).toLocaleDateString()}
-                  </div>
-                </div>
-                <div className="form-group-cab" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <label style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 700, margin: 0 }}>Fin prévue</label>
-                  <div className="tm-detail-box tm-detail-with-icon" style={{ display: 'flex', alignItems: 'center' }}>
-                    <FiClock className="tm-muted-icon"/>
-                    {selectedTask.date_fin_prevue ? new Date(selectedTask.date_fin_prevue).toLocaleString() : selectedTask.duree ? `${selectedTask.duree}h estimées` : 'Non définie'}
-                  </div>
-                </div>
-              </div>
-              <div className="modal-actions" style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', width: '100%', gap: '1rem', marginTop: '1.5rem' }}>
-                {selectedTask.statut?.code_statut === 'EN_ATTENTE' ? (
-                  <button className="btn-select" style={{ flex: 1, padding: '0.85rem' }} onClick={() => handleUpdateStatus(selectedTask.id_tache, 'EN_COURS')}>
-                    <FiPlay className="btn-icon-gap" /> Démarrer la tâche
-                  </button>
-                ) : selectedTask.statut?.code_statut === 'EN_COURS' ? (
-                  <>
-                    <button className="btn-probleme" onClick={() => handleDeclarrerResultat(false)} style={{ flex: 1 }}>
-                      <FiAlertCircle /> Signaler un Échec (Rollback)
-                    </button>
-                    <button className="btn-cloturer" onClick={() => handleDeclarrerResultat(true)} style={{ flex: 1 }}>
-                      <FiCheckCircle /> Terminer l'exécution (Succès)
-                    </button>
-                  </>
-                ) : (
-                  <div style={{ flex: 1, textAlign: 'center', color: '#64748b', fontWeight: 600, padding: '0.85rem', background: '#f1f5f9', borderRadius: '8px' }}>
-                    Tâche {selectedTask.statut?.libelle || 'Clôturée'}
-                  </div>
-                )}
-              </div>
-              <div className="modal-note">
-                <p><strong>Info:</strong> Vous devez d'abord démarrer la tâche. Si l'implémentation échoue, le Change Manager sera informé et la tâche sera marquée pour rollback.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {pirForm.show && (
-        <div className="modal-overlay" onClick={() => setPirForm({ show: false })}>
-          <div className="modal-content" style={{ borderRadius: '20px', overflow: 'hidden', maxWidth: '640px' }} onClick={e => e.stopPropagation()}>
-            <div className="modal-top-rfc-style" style={{ background: '#003366', borderBottom: '1px solid #002855', padding: '1.5rem 2rem' }}>
-              <div className="rfc-style-icon-wrapper" style={{ background: 'rgba(255,255,255,0.1)', color: '#ffffff', borderColor: 'rgba(255,255,255,0.2)' }}>
-                {pirForm.isEchec ? <FiAlertCircle /> : <FiCheckCircle />}
-              </div>
-              <div className="rfc-style-header-text">
-                <h2 style={{ color: '#ffffff' }}>{pirForm.isEchec ? "Déclaration d'Échec" : 'Validation de Succès'}</h2>
-                <div className="rfc-style-subtitle" style={{ color: 'rgba(255,255,255,0.75)' }}>
-                  {pirForm.isEchec ? 'Signalez le problème et le rollback' : "Confirmez la réussite de l'implémentation"}
-                </div>
-              </div>
-              <button className="close-btn-rfc-style" onClick={() => setPirForm({ show: false })} style={{ color: '#ffffff' }}><FiX size={22} /></button>
-            </div>
-            <div className="modal-body" style={{ background: '#f0f9ff' }}>
-              <textarea
-                placeholder="Détaillez votre compte-rendu d'exécution..."
-                value={pirForm.description}
-                onChange={e => setPirForm({...pirForm, description: e.target.value})}
-                rows={12}
-                className="pir-textarea"
-              />
-              <div className="modal-actions">
-                <button 
-                  className={pirForm.isEchec ? 'btn-probleme' : 'btn-submit'} 
-                  onClick={handleSubmitResult} 
-                  disabled={!pirForm.description.trim()}
-                >
-                  <FiSend className="btn-icon-gap" />
-                  Confirmer le Résultat
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <PIRReportForm
+        pirForm={pirForm}
+        setPirForm={setPirForm}
+        handleSubmitResult={handleSubmitResult}
+      />
     </div>
   );
 };

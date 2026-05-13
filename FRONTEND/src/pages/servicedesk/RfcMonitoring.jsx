@@ -7,6 +7,7 @@ import {
   FiCheckCircle, FiXCircle, FiPlus, FiArrowRight, FiInfo, FiEdit2, FiX, FiCheck
 } from 'react-icons/fi';
 import api from '../../api/axiosClient';
+import UnifiedRfcTable from '../../components/common/UnifiedRfcTable';
 import '../changemanager/RfcManagement.css'; // Reusing established styles
 
 /* ─── KPI Card ── */
@@ -293,81 +294,19 @@ const RfcMonitoring = () => {
             <p>Aucune demande trouvée.</p>
           </div>
         ) : (
-          <table className="rfc-table">
-            <thead>
-              <tr>
-                <th>Code RFC</th>
-                <th>Titre</th>
-                <th>Demandeur</th>
-                <th>Type</th>
-                <th>Statut</th>
-                <th>Date</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map(rfc => (
-                  <tr 
-                  key={rfc.id_rfc} 
-                  onClick={() => { 
-                    setSelectedRfc(rfc); 
-                    setSelectedType(rfc.typeRfc?.id_type || '');
-                    setShowProcess(true); 
-                  }} 
-                  className={`eval-row ${selectedRfc?.id_rfc === rfc.id_rfc ? 'selected-active' : ''}`}
-                >
-                  <td style={{ fontWeight: '700', color: '#1e40af' }}>#{rfc.code_rfc || rfc.id_rfc?.slice(0,8)}</td>
-                  <td>
-                    <div style={{ fontWeight: '600' }}>{rfc.titre_rfc}</div>
-                    <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>{rfc.typeRfc?.type}</div>
-                  </td>
-                  <td>
-                    <div style={{ fontSize: '0.85rem' }}>{rfc.demandeur?.prenom_user} {rfc.demandeur?.nom_user}</div>
-                    <div style={{ fontSize: '0.7rem', color: '#adafb5' }}>{rfc.demandeur?.direction?.nom_direction || 'Service Interne'}</div>
-                  </td>
-                  <td>
-                    <span className={`type-badge type-${rfc.typeRfc?.type?.toLowerCase()}`}>
-                        {rfc.typeRfc?.type || '—'}
-                    </span>
-                  </td>
-                  <td>
-                    <span className={`status-pill ${getStatusClass(rfc.statut?.code_statut)}`}>
-                      {rfc.statut?.libelle}
-                    </span>
-                  </td>
-                  <td style={{ fontSize: '0.85rem', color: '#64748b' }}>
-                    {new Date(rfc.date_creation).toLocaleDateString('fr-FR')}
-                  </td>
-                  <td>
-                    <div className="actions-cell" style={{ display: 'flex', gap: '8px' }}>
-                      <button 
-                        className="act-btn act-view" 
-                        title="Consulter"
-                        onClick={(e) => { e.stopPropagation(); navigate(`/rfcs/${rfc.id_rfc}`); }}
-                      >
-                        <FiEye />
-                      </button>
-                      {rfc.statut?.code_statut === 'SOUMIS' && (
-                        <button 
-                          className="act-btn act-eval" 
-                          title="Vérifier / Évaluer"
-                          style={{ background: '#f59e0b', color: 'white' }}
-                          onClick={(e) => { 
-                            e.stopPropagation(); 
-                            setSelectedRfc(rfc); 
-                            setSelectedType(rfc.typeRfc?.id_type || '');
-                            setShowProcess(true); 
-                          }} 
-                        >
-                          <FiActivity />
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <UnifiedRfcTable 
+            data={filtered} 
+            loading={loading} 
+            variant="monitoring" 
+            priorities={[]} 
+            environnements={environnements} 
+            onRowClick={(rfc) => {
+              setSelectedRfc(rfc); 
+              setSelectedType(rfc.typeRfc?.id_type || '');
+              setShowProcess(true);
+            }} 
+            selectedRowId={selectedRfc?.id_rfc}
+          />
         )}
       </div>
 

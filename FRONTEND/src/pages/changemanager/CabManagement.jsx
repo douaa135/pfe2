@@ -5,6 +5,11 @@ import {
   FiUserPlus, FiTrash2, FiSearch, FiShield, FiX, FiCheck,
   FiUserCheck, FiAlertCircle, FiRefreshCw
 } from 'react-icons/fi';
+import rfcService from '../../services/rfcService';
+import { jsPDF } from "jspdf";
+import "jspdf-autotable";
+import MeetingScheduler from './components/MeetingScheduler';
+import RecommendationList from './components/RecommendationList';
 import api from '../../api/axiosClient';
 import './CabManagement.css';
 
@@ -1086,149 +1091,20 @@ const CabManagement = () => {
       {/* ══════════════════════════════════════════════════════
           MODAL — Créer une réunion
       ══════════════════════════════════════════════════════ */}
-      {showCreateReunion && (
-        <div className="cab-modal-backdrop" onClick={() => { setShowCreateReunion(false); setNewReunionParticipants([]); }}>
-          <div className="cab-modal cab-modal--wide premium-evaluation" onClick={e => e.stopPropagation()}>
-            <div className="modal-top-rfc-style premium">
-              <div className="rfc-style-icon-wrapper">
-                <FiCalendar size={20} />
-              </div>
-              <div className="rfc-style-header-text">
-                <h2>Nouvelle Session CAB</h2>
-                <div className="rfc-style-subtitle">Renseignez les informations de la session et sélectionnez les membres participants.</div>
-              </div>
-              <button className="close-btn-rfc-style" onClick={() => { setShowCreateReunion(false); setNewReunionParticipants([]); }}><FiX size={24} /></button>
-            </div>
-            <form onSubmit={handleCreateReunion}>
-              <div className="cab-modal-body create-reunion-body">
-
-                {/* Colonne gauche : infos session */}
-                <div className="create-col-left">
-                  <div className="cm-field">
-                    <label>Date de la session <span className="req">*</span></label>
-                    <input type="date" value={newReunion.date_reunion}
-                      onChange={e => setNewReunion({ ...newReunion, date_reunion: e.target.value })} required />
-                  </div>
-                  <div className="cm-field-row">
-                    <div className="cm-field">
-                      <label>Heure de début</label>
-                      <input type="time" value={newReunion.heure_debut}
-                        onChange={e => setNewReunion({ ...newReunion, heure_debut: e.target.value })} />
-                    </div>
-                    <div className="cm-field">
-                      <label>Heure de fin</label>
-                      <input type="time" value={newReunion.heure_fin}
-                        onChange={e => setNewReunion({ ...newReunion, heure_fin: e.target.value })} />
-                    </div>
-                  </div>
-                  <div className="cm-field">
-                    <label>Ordre du jour</label>
-                    <textarea rows="4" value={newReunion.ordre_jour}
-                      onChange={e => setNewReunion({ ...newReunion, ordre_jour: e.target.value })}
-                      placeholder="Ex: Revue des RFC urgentes — Sprint 12" />
-                  </div>
-                </div>
-
-                {/* Colonne droite : sélection des participants */}
-                <div className="create-col-right">
-                  <div className="participants-col-header">
-                    <label>Sélectionner des Comptes CAB</label>
-                    {newReunionParticipants.length > 0 && (
-                      <span className="selected-count-badge">
-                        {newReunionParticipants.length} sélectionné{newReunionParticipants.length > 1 ? 's' : ''}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Dropdown Select participants */}
-                  <div className="select-picker-container" style={{ marginBottom: '1.5rem' }}>
-                    <select 
-                      className="premium-select"
-                      disabled={allCabProfiles.length === 0}
-                      onChange={(e) => {
-                          const id = e.target.value;
-                          console.log('Selection changed:', id);
-                          if (!id) return;
-                          const user = allCabProfiles.find(u => String(u.id_user) === String(id));
-                          if (user && !newReunionParticipants.some(p => String(p.id_user) === String(id))) {
-                              setNewReunionParticipants([...newReunionParticipants, user]);
-                          }
-                          e.target.value = ''; // Reset select
-                      }}
-                      style={{ width: '100%', padding: '12px', borderRadius: '10px', border: '2px solid #bae6fd', background: 'white', fontSize: '0.9rem', cursor: 'pointer', outline: 'none', transition: 'all 0.2s' }}
-                    >
-                      <option value="">
-                        {loading ? '-- Chargement des comptes... --' : 
-                         allCabProfiles.length === 0 ? '-- Aucun compte CAB trouvé en base --' : 
-                         '-- Choisir un compte avec le rôle CAB --'}
-                      </option>
-                      {allCabProfiles
-                        .filter(u => !newReunionParticipants.some(p => String(p.id_user) === String(u.id_user)))
-                        .map(u => (
-                          <option key={u.id_user} value={u.id_user}>
-                            {u.prenom_user} {u.nom_user} ({u.direction?.nom_direction || u.email_user})
-                          </option>
-                        ))
-                      }
-                    </select>
-                    {allCabProfiles.length === 0 && !loading && (
-                      <div style={{ marginTop: '10px', padding: '10px', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '8px', color: '#9a3412', fontSize: '0.8rem' }}>
-                         <strong>Info :</strong> Aucun utilisateur avec le rôle technique 'MEMBRE_CAB' n'a été trouvé. Veuillez vérifier dans la gestion des utilisateurs (Admin).
-                      </div>
-                    )}
-                    <p style={{ margin: '8px 0 0', fontSize: '0.75rem', color: '#64748b' }}>Seuls les utilisateurs ayant le rôle CAB sont listés ici.</p>
-                  </div>
-
-                  {/* List of selected participants */}
-                  <div className="selected-participants-list" style={{ maxHeight: '280px', overflowY: 'auto' }}>
-                    {newReunionParticipants.length === 0 ? (
-                      <div className="cab-empty-list" style={{ padding: '2rem 1rem', background: '#f8fafc', borderRadius: '12px', border: '2px dashed #e2e8f0' }}>
-                        <FiUserPlus size={32} style={{ color: '#cbd5e1', marginBottom: '12px' }} />
-                        <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>Aucun participant sélectionné.<br/>Utilisez la liste déroulante ci-dessus.</p>
-                      </div>
-                    ) : (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        {newReunionParticipants.map(u => {
-                          const isOfficial = isCabMember(u.id_user);
-                          return (
-                            <div key={u.id_user} className="selected-pilot-item" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: 'white', borderRadius: '10px', border: '1px solid #bae6fd', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                <div style={{ width: '32px', height: '32px', background: '#e0f2fe', color: '#0369a1', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '700', fontSize: '0.75rem' }}>{initials(u)}</div>
-                                <div>
-                                  <div style={{ fontSize: '0.85rem', fontWeight: '700', color: '#1e293b' }}>
-                                    {u.prenom_user} {u.nom_user}
-                                    {isOfficial && <span style={{ marginLeft: '8px', fontSize: '0.65rem', background: '#dcfce7', color: '#166534', padding: '2px 6px', borderRadius: '4px' }}>Comité</span>}
-                                  </div>
-                                  <div style={{ fontSize: '0.7rem', color: '#64748b' }}>{u.direction?.nom_direction || u.email_user}</div>
-                                </div>
-                              </div>
-                              <button 
-                                type="button"
-                                onClick={() => setNewReunionParticipants(prev => prev.filter(p => p.id_user !== u.id_user))}
-                                style={{ background: '#fee2e2', color: '#dc2626', border: 'none', padding: '6px', borderRadius: '6px', cursor: 'pointer', display: 'flex' }}
-                              >
-                                <FiX size={16} />
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-              </div>
-              <div className="cab-modal-footer">
-                <span className="member-count-info">
-                  {newReunionParticipants.length}/{cabMembers.length} membres sélectionnés
-                </span>
-                <button type="button" className="btn-cancel-modal" onClick={() => { setShowCreateReunion(false); setNewReunionParticipants([]); }}>Annuler</button>
-                <button type="submit" className="btn-submit-modal"><FiCheck /> Créer la session</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <MeetingScheduler
+        showCreateReunion={showCreateReunion}
+        setShowCreateReunion={setShowCreateReunion}
+        newReunion={newReunion}
+        setNewReunion={setNewReunion}
+        newReunionParticipants={newReunionParticipants}
+        setNewReunionParticipants={setNewReunionParticipants}
+        allCabProfiles={allCabProfiles}
+        cabMembers={cabMembers}
+        loading={loading}
+        handleCreateReunion={handleCreateReunion}
+        isCabMember={isCabMember}
+        initials={initials}
+      />
 
       {/* ══════════════════════════════════════════════════════
           MODAL — Gérer les profils MEMBRE_CAB
@@ -1764,74 +1640,11 @@ const CabManagement = () => {
           MODAL — Détails des Recommandations (Admin/Manager)
       ══════════════════════════════════════════════════════ */}
       {showRecDetails && selectedRecs && (
-        <div className="cab-modal-backdrop" onClick={() => setShowRecDetails(false)}>
-          <div className="cab-modal" style={{ background: '#f0f9ff', border: '1px solid #bae6fd' }} onClick={e => e.stopPropagation()}>
-            <div className="cab-modal-header" style={{ 
-              background: selectedRecs.empty ? '#fff1f2' : '#f0fdf4', 
-              borderBottomColor: selectedRecs.empty ? '#fecaca' : '#bbf7d0' 
-            }}>
-              <div>
-                <h2 style={{ color: selectedRecs.empty ? '#e11d48' : '#166534', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  {selectedRecs.empty ? <FiAlertCircle /> : <FiFileText />} 
-                  Recommandations du Comité
-                </h2>
-                <p>{selectedRecs.empty ? 'Aucune donnée disponible' : `RFC #${selectedRecs.code} · Mesures et conditions décidées`}</p>
-              </div>
-              <button className="modal-close" onClick={() => setShowRecDetails(false)}><FiX /></button>
-            </div>
-            
-            <div className="cab-modal-body" style={{ padding: '2rem' }}>
-              {selectedRecs.empty ? (
-                <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>
-                  <div style={{ fontSize: '3.5rem', color: '#fda4af', marginBottom: '1.5rem' }}>
-                    <FiAlertCircle />
-                  </div>
-                  <h3 style={{ color: '#1e293b', marginBottom: '0.5rem' }}>Aucune recommandation</h3>
-                  <p style={{ color: '#64748b', maxWidth: '300px', margin: '0 auto' }}>
-                    Le comité n'a pas encore enregistré de recommandations ou de conditions pour cette RFC.
-                  </p>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-                  <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '12px', borderLeft: '4px solid #3b82f6' }}>
-                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', marginBottom: '8px' }}>Conditions pour ce changement</label>
-                    <div style={{ fontSize: '0.95rem', color: '#1e293b', fontWeight: '600', lineHeight: '1.5' }}>
-                      {selectedRecs.conditions}
-                    </div>
-                  </div>
-
-                  <div style={{ background: '#fff1f2', padding: '1.25rem', borderRadius: '12px', borderLeft: '4px solid #e11d48' }}>
-                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: '800', color: '#991b1b', textTransform: 'uppercase', marginBottom: '8px' }}>Sécurité / Rollback</label>
-                    <div style={{ fontSize: '0.95rem', color: '#9f1239', fontWeight: '600', lineHeight: '1.5' }}>
-                      {selectedRecs.securite_rollback}
-                    </div>
-                  </div>
-
-                  <div style={{ background: '#fefce8', padding: '1.25rem', borderRadius: '12px', borderLeft: '4px solid #ca8a04' }}>
-                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: '800', color: '#854d0e', textTransform: 'uppercase', marginBottom: '8px' }}>Précautions à prendre</label>
-                    <div style={{ fontSize: '0.95rem', color: '#713f12', fontWeight: '600', lineHeight: '1.5' }}>
-                      {selectedRecs.precautions}
-                    </div>
-                  </div>
-
-                  {selectedRecs.recommandations && (
-                    <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '12px', borderLeft: '4px solid #6366f1' }}>
-                      <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: '800', color: '#475569', textTransform: 'uppercase', marginBottom: '8px' }}>Notes additionnelles</label>
-                      <div style={{ fontSize: '0.9rem', color: '#334155', fontStyle: 'italic' }}>
-                        {selectedRecs.recommandations}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="cab-modal-footer">
-              <button className={selectedRecs.empty ? "btn-danger" : "btn-primary"} style={{ width: '100%', padding: '0.8rem' }} onClick={() => setShowRecDetails(false)}>
-                {selectedRecs.empty ? 'Compris' : 'Fermer'}
-              </button>
-            </div>
-          </div>
-        </div>
+      <RecommendationList
+        showRecDetails={showRecDetails}
+        setShowRecDetails={setShowRecDetails}
+        selectedRecs={selectedRecs}
+      />
       )}
 
     </div>

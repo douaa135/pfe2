@@ -7,120 +7,38 @@ import {
 import api from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
 import StatCard from '../../components/common/StatCard';
+import { useTaskManagement } from '../../hooks/useTaskManagement';
 import './Dashboard.css';
 
 const ImplementerDashboard = () => {
   const navigate = useNavigate();
-  const [stats, setStats] = useState({
-    pending: 0,
-    inProgress: 0,
-    completed: 0,
-    urgent: 0,
-  });
-  const [recentTasks, setRecentTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  const { user } = useAuth();
+  const { tasks, loading, fetchTasks } = useTaskManagement();
 
   useEffect(() => {
-    const fetchDashboardData = async () => {
-      const targetId = user?.id_user || user?.id;
-      if (!targetId) return;
-      
-      setLoading(true);
-      try {
-        // 1. Récupérer tous les changements
-        const res = await api.get('/changements?limit=1000');
-        
-        // Extraction robuste
-        const data = res?.data || res;
-        const allChanges = Array.isArray(data?.changements) ? data.changements : 
-                          Array.isArray(data) ? data : 
-                          Array.isArray(res?.changements) ? res.changements : [];
-        
-        if (allChanges.length === 0) {
-          setStats({ pending: 0, inProgress: 0, completed: 0, failed: 0, urgent: 0 });
-          setRecentTasks([]);
-          setLoading(false);
-          return;
-        }
+    fetchTasks();
+  }, [fetchTasks]);
 
-        const taskPromises = allChanges.map(async (change) => {
-          try {
-            // OPTIMISATION : Ne pas requêter si le changement n'a pas de tâches
-            if (change._count && change._count.taches === 0) return [];
+  const stats = React.useMemo(() => {
+    const counts = tasks.reduce((acc, t) => {
+      const code = t.statut?.code_statut;
+      if (code === 'EN_ATTENTE') acc.pending++;
+      else if (code === 'EN_COURS') acc.inProgress++;
+      else if (code === 'TERMINEE') acc.completed++;
+      else if (code === 'ANNULEE') acc.failed++;
+      return acc;
+    }, { pending: 0, inProgress: 0, completed: 0, failed: 0 });
+    
+    counts.urgent = tasks.filter(t =>
+      ['EN_ATTENTE', 'EN_COURS'].includes(t.statut?.code_statut) &&
+      (t.priorite_code === 'HAUTE' || t.priorite_code === 'CRITIQUE' || t.is_change_urgent)
+    ).length;
+    
+    return counts;
+  }, [tasks]);
 
-            const tRes = await api.get(`/changements/${change.id_changement}/taches`);
-            const tData = tRes?.data || tRes;
-            const rawTasks = Array.isArray(tData?.taches) ? tData.taches : 
-                            Array.isArray(tData) ? tData : 
-                            Array.isArray(tRes?.taches) ? tRes.taches : [];
-            
-            // Filtrer par implémenteur
-            const myTasks = rawTasks.filter(t => {
-              return (
-                String(t.id_user) === String(targetId) || 
-                String(t.implementeur?.id_user) === String(targetId)
-              );
-            });
-            
-            const changeType = (change.rfc?.typeRfc?.type || change.type_changement || '').toUpperCase();
-            const rfcPrio = change.rfc?.priorite?.code_priorite || '';
-            const isChangeUrgent = (
-              changeType === 'URGENCE' || 
-              changeType === 'URGENT' || 
-              change.rfc?.urgence === true || 
-              rfcPrio === 'HAUTE' || 
-              rfcPrio === 'CRITIQUE' ||
-              rfcPrio === 'P4' || 
-              rfcPrio === 'P5'
-            );
-
-            return myTasks.map(t => ({
-              ...t,
-              changement: change,
-              is_change_urgent: isChangeUrgent,
-              priorite_code: rfcPrio || 'NORMALE'
-            }));
-          } catch (e) {
-            console.error(`Dashboard task error for CHG ${change.id_changement}:`, e);
-            return [];
-          }
-        });
-
-        const settledResults = await Promise.allSettled(taskPromises);
-        const userTasks = settledResults
-          .filter(r => r.status === 'fulfilled')
-          .flatMap(r => r.value || []);
-        
-        // Trier par date pour les tâches récentes
-        const sortedTasks = [...userTasks].sort((a, b) => new Date(b.date_creation) - new Date(a.date_creation));
-        setRecentTasks(sortedTasks.slice(0, 5));
-        
-        const counts = userTasks.reduce((acc, t) => {
-          const code = t.statut?.code_statut;
-          if (code === 'EN_ATTENTE') acc.pending++;
-          else if (code === 'EN_COURS') acc.inProgress++;
-          else if (code === 'TERMINEE') acc.completed++;
-          else if (code === 'ANNULEE') acc.failed++;
-          return acc;
-        }, { pending: 0, inProgress: 0, completed: 0, failed: 0 });
-        
-        setStats({
-          ...counts,
-          urgent: userTasks.filter(t =>
-            ['EN_ATTENTE', 'EN_COURS'].includes(t.statut?.code_statut) &&
-            (t.priorite_code === 'HAUTE' || t.priorite_code === 'CRITIQUE' || t.is_change_urgent)
-          ).length,
-        });
-      } catch (error) {
-        console.error('Implementer Dashboard Error:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchDashboardData();
-  }, [user]);
+  const recentTasks = React.useMemo(() => {
+    return tasks.slice(0, 5);
+  }, [tasks]);
 
   // Calculate rotation for productivity circle
   const totalActives = stats.pending + stats.inProgress + stats.completed;
